@@ -10,7 +10,7 @@ import UserManagement from './components/UserManagement';
 import { 
   Users, Calendar, Award, BookOpen, GraduationCap, 
   LayoutDashboard, LogOut, School, ShieldCheck, Loader2, UserCog,
-  Menu, X, Sun, Moon, Clock, CheckCircle, Send, BarChart, FlaskConical
+  Menu, X, Sun, Moon, Clock, CheckCircle, Send, BarChart, FlaskConical, Download, Upload
 } from 'lucide-react';
 import ResultAnalytics from './components/ResultAnalytics';
 import TimetableWorkspace from './timetable/TimetableWorkspace';
@@ -26,6 +26,8 @@ const Dashboard: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const [toast, setToast] = useState('');
+  const [backupBusy, setBackupBusy] = useState(false);
+  const fullBackupInputRef = React.useRef<HTMLInputElement>(null);
   const [schoolSettings, setSchoolSettings] = useState({
     name: 'Govt. High School (AmaЯEduDesk)',
     address: 'Punjab, India',
@@ -34,7 +36,44 @@ const Dashboard: React.FC = () => {
 
   const showToast = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(''), 3200);
+    setTimeout(() => setToast(''), 4000);
+  };
+
+  const handleFullExport = async () => {
+    if (!user) return;
+    setBackupBusy(true);
+    try {
+      const { exportFullSchoolBackup } = await import('./utils/fullSchoolBackup');
+      const schoolId = user.schoolId || 'SCHOOL001';
+      const data = await exportFullSchoolBackup(schoolId, user.uid);
+      showToast(`Backup downloaded! (${Object.keys(data.students).length} class lists, ${Object.keys(data.marks).length} marks, ${data.diaries.length} diaries)`);
+    } catch (e) {
+      console.error(e);
+      showToast('Failed to export full backup.');
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleFullImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !user) return;
+    setBackupBusy(true);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const { importFullSchoolBackup } = await import('./utils/fullSchoolBackup');
+      const schoolId = user.schoolId || 'SCHOOL001';
+      const res = await importFullSchoolBackup(schoolId, parsed, user.uid, user.name);
+      showToast(`Restored! ${res.studentsDocs} student lists, ${res.marksDocs} marks, ${res.attendanceDocs} attendance, ${res.diariesCount} diaries.`);
+      setTimeout(() => window.location.reload(), 1200);
+    } catch (err) {
+      console.error(err);
+      showToast('Invalid backup JSON file or restore error.');
+    } finally {
+      setBackupBusy(false);
+      e.target.value = '';
+    }
   };
 
   useEffect(() => {
@@ -263,14 +302,36 @@ const Dashboard: React.FC = () => {
                   </div>
                 )}
 
-                <div className="col-span-1 md:col-span-3 bg-white dark:bg-slate-800 p-8 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm mt-4 flex items-center justify-between transition-colors duration-300">
+                <div className="col-span-1 md:col-span-3 bg-white dark:bg-slate-800 p-8 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm mt-4 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors duration-300">
                     <div>
                         <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Welcome back, {user?.name}! 👋</h2>
                         <p className="text-slate-500 dark:text-slate-400 mt-1">You are logged in as <span className="font-bold text-indigo-600 dark:text-indigo-400">{user?.role}</span>. Manage your tasks efficiently.</p>
                     </div>
-                    <div className="hidden md:block bg-indigo-50 dark:bg-indigo-900/30 p-4 rounded-full">
-                        <School size={48} className="text-indigo-600 dark:text-indigo-400 opacity-80"/>
-                    </div>
+                    {user?.role === 'HEAD' && (
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <button
+                          onClick={handleFullExport}
+                          disabled={backupBusy}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-md transition"
+                        >
+                          <Download size={16} /> {backupBusy ? 'Working...' : 'Export All Data (JSON)'}
+                        </button>
+                        <button
+                          onClick={() => fullBackupInputRef.current?.click()}
+                          disabled={backupBusy}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold shadow-md transition"
+                        >
+                          <Upload size={16} /> Import All Data (JSON)
+                        </button>
+                        <input
+                          ref={fullBackupInputRef}
+                          type="file"
+                          accept=".json"
+                          onChange={handleFullImport}
+                          className="hidden"
+                        />
+                      </div>
+                    )}
                 </div>
              </div>
           )}
