@@ -86,7 +86,7 @@ const ClassesView: React.FC<ClassesViewProps> = ({ requirements, teachers, timet
     };
     const [shortSide, longSide] = dims[paperSize] || dims.a4;
     const pageHeight = printLayout === 'landscape' ? shortSide : longSide;
-    return pageHeight - 16; // 6mm top + 6mm bottom margin + 4mm browser safety buffer
+    return pageHeight - 20; // 6mm top + 6mm bottom margin + 8mm Page-1 safety buffer
   };
   const printSheetHeightMm = getPrintSheetHeightMm();
 
@@ -96,7 +96,17 @@ const ClassesView: React.FC<ClassesViewProps> = ({ requirements, teachers, timet
         {`
           @page { size: ${paperSize} ${printLayout}; margin: 6mm; }
           * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-          .no-print { display: none !important; }
+          .no-print { display: none !important; height: 0 !important; margin: 0 !important; padding: 0 !important; }
+          html, body, #root, main, header, section, .space-y-5, .space-y-6, .space-y-8, .space-y-16 {
+            margin-top: 0 !important;
+            padding-top: 0 !important;
+            margin-bottom: 0 !important;
+            padding-bottom: 0 !important;
+          }
+          body > div, #root > div, #root main > div {
+            padding-top: 0 !important;
+            margin-top: 0 !important;
+          }
           .break-after-page { page-break-after: always !important; break-after: page !important; }
           .cls-print-sheet {
             height: ${printSheetHeightMm}mm !important;
