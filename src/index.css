@@ -1,0 +1,114 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.grid-timetable {
+  grid-template-columns: 120px repeat(8, 1fr);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .page-break {
+    page-break-after: always;
+  }
+  body {
+    background-color: white !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  main {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .shadow-sm,
+  .shadow-md,
+  .shadow-lg,
+  .shadow-xl,
+  .shadow-2xl {
+    box-shadow: none !important;
+  }
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
+/* Unified Crisp Print Fit */
+@media print {
+  @page { margin: 6mm; }
+  table { width: 100% !important; border-collapse: collapse !important; }
+  tr, .break-inside-avoid { break-inside: avoid !important; page-break-inside: avoid !important; }
+  .overflow-x-auto, .overflow-auto { overflow: visible !important; }
+}
+
+/* 1-Page-Per-Card Print Pagination */
+@media print {
+  @page { margin: 5mm; }
+  html, body, #root, .flex.min-h-screen, .flex-1.overflow-auto { display: block !important; overflow: visible !important; height: auto !important; min-height: 0 !important; }
+  .break-after-page { break-after: page !important; page-break-after: always !important; }
+  .break-inside-avoid { break-inside: avoid !important; page-break-inside: avoid !important; }
+}
+
+/* Strict Cell Text Wrap in Print */
+@media print {
+  table.print\:table-fixed td, table.print\:table-fixed th {
+    overflow: hidden !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+    hyphens: auto !important;
+  }
+}
+
+/* ─── TIMETABLE MOBILE HORIZONTAL SCROLL & STICKY FIRST COLUMN ─── */
+.tt-scroll-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 0.75rem;
+}
+.tt-scroll-wrap table {
+  min-width: 920px;
+}
+.tt-scroll-wrap th:first-child,
+.tt-scroll-wrap td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 5;
+  min-width: 145px;
+  box-shadow: 3px 0 6px -3px rgba(15, 23, 42, 0.18);
+}
+.tt-scroll-wrap th:first-child {
+  z-index: 8;
+}
+@media print {
+  .tt-scroll-wrap {
+    overflow: visible !important;
+  }
+  .tt-scroll-wrap table {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+  .tt-scroll-wrap th:first-child,
+  .tt-scroll-wrap td:first-child {
+    position: static !important;
+    box-shadow: none !important;
+    min-width: 0 !important;
+  }
+  .hide-zero-print {
+    display: none !important;
+  }
+}

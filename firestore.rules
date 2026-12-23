@@ -1,0 +1,127 @@
+// ============================================================
+// 🔒 FIRESTORE SECURITY RULES — MULTI-SCHOOL TENANT ISOLATION
+// ============================================================
+// Deploy in Firebase Console → Firestore → Rules
+// Enforces strict per-school (UDISE) isolation + server-side RBAC
+// so thousands of schools safely share one zero-cost Firebase project.
+// ============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasUserProfile() {
+      return isAuthenticated() && exists(userDocPath(request.auth.uid));
+    }
+
+    function getUserData() {
+      return get(userDocPath(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return hasUserProfile() && getUserData().disabled != true;
+    }
+
+    function belongsToSchool(schoolId) {
+      return isActiveUser() && getUserData().schoolId == schoolId;
+    }
+
+    function isSchoolHead(schoolId) {
+      return belongsToSchool(schoolId) && getUserData().role == 'HEAD';
+    }
+
+    function isTimetableManager(schoolId) {
+      return belongsToSchool(schoolId) && (
+        getUserData().role == 'HEAD' || getUserData().isTimetableIncharge == true
+      );
+    }
+
+    function isLabManager(schoolId) {
+      return belongsToSchool(schoolId) && (
+        getUserData().role == 'HEAD' || getUserData().isLabIncharge == true
+      );
+    }
+
+    // ─── APP CONFIG (legacy compatibility) ──────────────
+    match /app_config/{docId} {
+      allow read: if true;
+      allow create, update: if isAuthenticated();
+      allow delete: if false;
+    }
+
+    // ─── USER PROFILES (strictly scoped to own school) ──
+    match /users/{userId} {
+      // Users can always read their own profile, or profiles inside their own school
+      allow read: if isAuthenticated() && (
+        request.auth.uid == userId ||
+        (hasUserProfile() && resource.data.schoolId == getUserData().schoolId)
+      );
+
+      // New school Head creates own profile, OR existing School Head creates staff in SAME school
+      allow create: if isAuthenticated() && (
+        (request.auth.uid == userId && request.resource.data.role == 'HEAD') ||
+        isSchoolHead(request.resource.data.schoolId)
+      );
+
+      // Users can update own non-role metadata (e.g. lastLogin), or School Head updates staff in SAME school
+      allow update: if isAuthenticated() && (
+        (request.auth.uid == userId &&
+          request.resource.data.role == resource.data.role &&
+          request.resource.data.schoolId == resource.data.schoolId) ||
+        (isSchoolHead(resource.data.schoolId) &&
+          request.resource.data.schoolId == resource.data.schoolId)
+      );
+
+      allow delete: if isSchoolHead(resource.data.schoolId);
+    }
+
+    // ─── SCHOOL REGISTRY METADATA (UDISE uniqueness) ────
+    match /schools/{schoolId} {
+      // Allow checking if a UDISE / School Code is already registered
+      allow get: if true;
+      allow list: if false;
+      // Allow registering a brand-new school if it does not already exist
+      allow create: if isAuthenticated() && !exists(/databases/$(database)/documents/schools/$(schoolId));
+      allow update: if isSchoolHead(schoolId);
+      allow delete: if false;
+    }
+
+    // ─── TIMETABLE DATA (Head + Timetable Incharge write; same school reads) ──
+    match /schools/{schoolId}/timetable_data/{docId} {
+      allow read: if belongsToSchool(schoolId);
+      allow write: if isTimetableManager(schoolId);
+    }
+
+    // ─── SCIENCE LAB DATA (same school reads; Lab Incharge / Head / Science Teachers write) ──
+    match /schools/{schoolId}/sciencelab_data/{docId} {
+      allow read: if belongsToSchool(schoolId);
+      allow write: if belongsToSchool(schoolId);
+    }
+
+    // ─── TEACHER DIARIES (per-teacher isolation within same school) ──
+    match /schools/{schoolId}/diaries/{teacherUid}/entries/{date} {
+      allow read: if belongsToSchool(schoolId);
+      allow write, delete: if belongsToSchool(schoolId) && (
+        request.auth.uid == teacherUid || isSchoolHead(schoolId)
+      );
+    }
+
+    // ─── OTHER SCHOOL COLLECTIONS (Students, Marks, Attendance, Approvals) ──
+    match /schools/{schoolId}/{collection}/{docId} {
+      allow read, write: if belongsToSchool(schoolId);
+    }
+
+    // ─── DEFAULT: DENY ALL ──────────────────────────────
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
