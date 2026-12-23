@@ -12,6 +12,8 @@ import {
   collection,
   getDocs,
   deleteDoc,
+  query,
+  where,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 
@@ -285,8 +287,8 @@ export const diaryService = {
     try {
       const allDiaries: DiaryDayData[] = [];
 
-      // Get ALL users (no schoolId filter — ensures we never miss anyone)
-      const usersRef = collection(db, 'users');
+      // Query users scoped to this schoolId (required by multi-school Firestore security rules)
+      const usersRef = query(collection(db, 'users'), where('schoolId', '==', schoolId));
       const usersSnap = await getDocs(usersRef);
 
       for (const userDoc of usersSnap.docs) {
