@@ -713,10 +713,7 @@ const MasterTableView: React.FC<MasterTableViewProps> = ({
             const cells = allClasses.map(cls => {
               const groups = buildClassConsolidated(cls, p);
               if (groups.length === 0) return "—";
-              return groups.map(g => `${g.subject}
-${g.teacherName} (${g.days.join(",")})`).join("
----
-");
+              return groups.map(g => `${g.subject}\n${g.teacherName} (${g.days.join(",")})`).join("\n---\n");
             });
             return [`P${p}`, ...cells];
           });
