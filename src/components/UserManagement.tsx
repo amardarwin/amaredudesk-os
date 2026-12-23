@@ -179,12 +179,12 @@ const UserManagement: React.FC = () => {
         await toggleUserStatus(handoverSource.uid, true);
       }
 
-      setFeedback({ type: 'success', text: `Handover complete: duties transferred from ${handoverSource.name} to ${target.name}.` });
+      setToast({ type: 'success', text: `Handover complete: duties transferred from ${handoverSource.name} to ${target.name}.` });
       setHandoverSource(null);
       setHandoverTargetUid('');
       await fetchUsers();
     } catch {
-      setFeedback({ type: 'error', text: 'Failed to complete duty handover.' });
+      setToast({ type: 'error', text: 'Failed to complete duty handover.' });
     } finally {
       setHandingOver(false);
     }

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ClassRequirement, Teacher, MasterTimetable, TimetableEntry, SchoolSettings, Subject } from '../types';
 import { DAYS, PERIODS } from '../constants';
-import { GraduationCap, BookOpen, Clock, Edit2, Check, AlertTriangle, FileDown, Lock, Layers } from 'lucide-react';
+import { GraduationCap, BookOpen, Clock, Edit2, Check, AlertTriangle, FileDown, Lock, Layers, Printer } from 'lucide-react';
 import { triggerPrint } from '../utils/printHelper';
 import { exportFullPageSheetsPdf, PaperSize, PrintColorMode } from '../../utils/pdfPrintEngine';
 
@@ -24,40 +24,6 @@ const ClassesView: React.FC<ClassesViewProps> = ({ requirements, teachers, timet
   const [paperSize, setPaperSize] = useState<PaperSize>('a4');
   const [colorMode, setColorMode] = useState<PrintColorMode>('color');
 
-  const handleExportClassPdf = () => {
-    const pages = displayedClasses.map(req => {
-      const incharge = teachers.find(t => t.classInchargeOf === req.classId);
-      const totalPeriods = req.requirements.reduce((acc, r) => acc + r.periodsPerWeek, 0);
-      const headers = ['DAY', ...PERIODS.map(p => `P${p}`)];
-      const rows = DAYS.map(day => {
-        const dayCells = PERIODS.map(p => {
-          const periodEntries = Object.values(timetable?.[day]?.[p] || {});
-          const entry = periodEntries.find(e => e.classId === req.classId);
-          if (!entry) return '—';
-          const tName = teachers.find(t => t.id === entry.teacherId)?.name || '';
-          return `${entry.subject}\n${tName}`;
-        });
-        return [day, ...dayCells];
-      });
-      return {
-        title: `CLASS ${req.classId} — WEEKLY TIMETABLE`,
-        subtitle: `AmaREduDesk OS  •  Class Incharge: ${incharge ? incharge.name : '—'}`,
-        badgeText: `Weekly Load: ${totalPeriods} Periods`,
-        headers,
-        rows,
-        footerLeft: `Date: ${new Date().toLocaleDateString('en-GB')}`,
-        footerCenter: 'Class Incharge: ___________________',
-        footerRight: 'HM / Principal: ___________________',
-      };
-    });
-    exportFullPageSheetsPdf({
-      pages,
-      paperSize,
-      orientation: printLayout,
-      colorMode,
-      filename: `Class_Timetable_${selectedClass === 'ALL' ? 'All_Classes' : selectedClass}_${paperSize.toUpperCase()}_${printLayout}.pdf`,
-    });
-  };
   // Track which Level is overlaid on each eligible class (empty = own timetable)
   const [levelOverlay, setLevelOverlay] = useState<Record<string, string>>({});
 
@@ -72,6 +38,41 @@ const ClassesView: React.FC<ClassesViewProps> = ({ requirements, teachers, timet
   const displayRequirements = isLevelSystemActive
     ? requirements.filter(r => !LEVEL_CLASSES.includes(r.classId))
     : requirements;
+
+  const handleExportClassPdf = () => {
+    const pages = displayRequirements.map(req => {
+      const incharge = teachers.find(t => t.classInchargeOf === req.classId);
+      const totalPeriods = (req.requirements || []).reduce((acc, r) => acc + r.periodsPerWeek, 0);
+      const headers = ['DAY', ...PERIODS.map(p => `P${p}`)];
+      const rows = DAYS.map(day => {
+        const dayCells = PERIODS.map(p => {
+          const periodEntries = Object.values(timetable?.[day]?.[p] || {}) as TimetableEntry[];
+          const entry = periodEntries.find(e => e.classId === req.classId);
+          if (!entry) return '—';
+          const tName = teachers.find(t => t.id === entry.teacherId)?.name || '';
+          return `${entry.subject}\n${tName}`;
+        });
+        return [day, ...dayCells];
+      });
+      return {
+        title: `CLASS ${req.classId} — WEEKLY TIMETABLE`,
+        subtitle: `${schoolSettings?.name || 'AmaREduDesk OS'}  •  Class Incharge: ${incharge ? incharge.name : '—'}`,
+        badgeText: `Weekly Load: ${totalPeriods} Periods`,
+        headers,
+        rows,
+        footerLeft: `Date: ${new Date().toLocaleDateString('en-GB')}`,
+        footerCenter: 'Class Incharge: ___________________',
+        footerRight: 'HM / Principal: ___________________',
+      };
+    });
+    exportFullPageSheetsPdf({
+      pages,
+      paperSize,
+      orientation: printLayout,
+      colorMode,
+      filename: `Class_Timetables_${paperSize.toUpperCase()}_${printLayout}.pdf`,
+    });
+  };
 
   const hasTimetableData = timetable && Object.keys(timetable).length > 0 && DAYS.some(day =>
     timetable[day] && PERIODS.some(p => timetable[day]?.[p] && Object.keys(timetable[day][p]).length > 0)

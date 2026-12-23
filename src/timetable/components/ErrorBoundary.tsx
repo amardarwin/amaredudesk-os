@@ -10,8 +10,7 @@ interface State {
   error: Error | null;
 }
 
-export class ErrorBoundary extends (React.Component as new(props: Props) => any) {
-  public props: Props;
+export class ErrorBoundary extends React.Component<Props, State> {
   public state: State = {
     hasError: false,
     error: null,
@@ -19,7 +18,6 @@ export class ErrorBoundary extends (React.Component as new(props: Props) => any)
 
   constructor(props: Props) {
     super(props);
-    this.props = props;
   }
 
   public static getDerivedStateFromError(error: Error): State {
