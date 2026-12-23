@@ -126,6 +126,24 @@ function createEmptyTimetable(): MasterTimetable {
   return empty;
 }
 
+function sanitizeTimetable(tt: MasterTimetable | undefined, teacherList: Teacher[]): MasterTimetable {
+  const clean = createEmptyTimetable();
+  if (!tt) return clean;
+  const validIds = new Set(teacherList.map((t) => t.id));
+  DAYS.forEach((day) => {
+    PERIODS.forEach((p) => {
+      const slot = tt[day]?.[p];
+      if (!slot) return;
+      Object.entries(slot).forEach(([tId, entry]) => {
+        if (entry && (validIds.size === 0 || validIds.has(tId))) {
+          clean[day][p][tId] = entry;
+        }
+      });
+    });
+  });
+  return clean;
+}
+
 const SUB_TABS = [
   { id: 'master', label: 'Master Grid', icon: Grid3X3 },
   { id: 'adjustment', label: 'Daily Adjustments', icon: UserMinus },
@@ -169,18 +187,42 @@ export const TimetableWorkspace: React.FC<TimetableWorkspaceProps> = ({
     [timetable, teachers]
   );
 
-  // Persist locally & push to Firebase Firestore whenever state changes
+  // Track last synced snapshot to prevent infinite Firestore push <-> onSnapshot echo loop
+  const lastSyncedJsonRef = useRef<string>('');
+  const skipNextPushRef = useRef<boolean>(false);
+  const hasHydratedRemoteRef = useRef<boolean>(false);
+
+  // Persist locally & push to Firebase Firestore ONLY when local state genuinely changed
   useEffect(() => {
+    const payload = {
+      teachers,
+      requirements,
+      schoolSettings,
+      timetable,
+      substitutions,
+      isInchargeMode: isInchargeUnlocked,
+    };
+    const serialized = JSON.stringify(payload);
+
+    if (skipNextPushRef.current) {
+      skipNextPushRef.current = false;
+      lastSyncedJsonRef.current = serialized;
+      return;
+    }
+
+    // Avoid overwriting existing cloud data with default DEMO data on first mount
+    if (!hasHydratedRemoteRef.current && !saved?.timetable) {
+      return;
+    }
+
+    if (serialized === lastSyncedJsonRef.current) {
+      return;
+    }
+
     const timer = setTimeout(() => {
+      lastSyncedJsonRef.current = serialized;
       setActiveSchoolId(schoolId);
-      pushCloudSection('timetableState', {
-        teachers,
-        requirements,
-        schoolSettings,
-        timetable,
-        substitutions,
-        isInchargeMode: isInchargeUnlocked,
-      });
+      pushCloudSection('timetableState', payload, schoolId);
     }, 600);
     return () => clearTimeout(timer);
   }, [teachers, requirements, schoolSettings, timetable, substitutions, isInchargeUnlocked, schoolId]);
@@ -189,14 +231,38 @@ export const TimetableWorkspace: React.FC<TimetableWorkspaceProps> = ({
   useEffect(() => {
     setActiveSchoolId(schoolId);
     const unsub = subscribeCloudSection('timetableState', (remote: any) => {
-      if (remote?.teachers) setTeachers(remote.teachers);
-      if (remote?.requirements) setRequirements(remote.requirements);
-      if (remote?.timetable) setTimetable(remote.timetable);
-      if (remote?.substitutions) setSubstitutions(remote.substitutions);
-      if (remote?.schoolSettings) setSchoolSettings(remote.schoolSettings);
-    });
-    return () => unsub();
-  }, [setSchoolSettings]);
+      hasHydratedRemoteRef.current = true;
+      if (!remote) return;
+      const cleanTeachers: Teacher[] = remote.teachers || teachers;
+      const cleanTimetable = remote.timetable ? sanitizeTimetable(remote.timetable, cleanTeachers) : undefined;
+      const remoteNormalized = {
+        teachers: remote.teachers,
+        requirements: remote.requirements,
+        schoolSettings: remote.schoolSettings,
+        timetable: cleanTimetable,
+        substitutions: remote.substitutions,
+        isInchargeMode: remote.isInchargeMode,
+      };
+      const remoteSerialized = JSON.stringify(remoteNormalized);
+      if (remoteSerialized === lastSyncedJsonRef.current) {
+        return; // Already in sync — do not re-render or re-push
+      }
+      skipNextPushRef.current = true;
+      lastSyncedJsonRef.current = remoteSerialized;
+      if (remote.teachers) setTeachers(remote.teachers);
+      if (remote.requirements) setRequirements(remote.requirements);
+      if (cleanTimetable) setTimetable(cleanTimetable);
+      if (remote.substitutions) setSubstitutions(remote.substitutions);
+      if (remote.schoolSettings) setSchoolSettings(remote.schoolSettings);
+    }, schoolId);
+    const fallbackTimer = setTimeout(() => {
+      hasHydratedRemoteRef.current = true;
+    }, 1500);
+    return () => {
+      clearTimeout(fallbackTimer);
+      unsub();
+    };
+  }, [schoolId, setSchoolSettings]);
 
   // Report live stats back to Overview dashboard
   useEffect(() => {
@@ -354,12 +420,32 @@ export const TimetableWorkspace: React.FC<TimetableWorkspaceProps> = ({
     reader.onload = (ev) => {
       try {
         const parsed = JSON.parse(String(ev.target?.result || '{}'));
-        if (parsed.teachers) setTeachers(parsed.teachers);
-        if (parsed.requirements) setRequirements(parsed.requirements);
-        if (parsed.timetable) setTimetable(parsed.timetable);
-        if (parsed.substitutions) setSubstitutions(parsed.substitutions);
-        if (parsed.schoolSettings) setSchoolSettings(parsed.schoolSettings);
-        onToast?.('Existing SmartEduDesk Timetable backup restored successfully!');
+        const nextTeachers: Teacher[] = parsed.teachers || teachers;
+        const nextReqs: ClassRequirement[] = parsed.requirements || requirements;
+        const nextSubs: Substitution[] = parsed.substitutions || [];
+        const nextSettings: SchoolSettings = parsed.schoolSettings || schoolSettings;
+        const nextTimetable = parsed.timetable ? sanitizeTimetable(parsed.timetable, nextTeachers) : timetable;
+
+        hasHydratedRemoteRef.current = true;
+        skipNextPushRef.current = false;
+        setTeachers(nextTeachers);
+        setRequirements(nextReqs);
+        setTimetable(nextTimetable);
+        setSubstitutions(nextSubs);
+        if (parsed.schoolSettings) setSchoolSettings(nextSettings);
+
+        const cleanPayload = {
+          teachers: nextTeachers,
+          requirements: nextReqs,
+          schoolSettings: nextSettings,
+          timetable: nextTimetable,
+          substitutions: nextSubs,
+          isInchargeMode: isInchargeUnlocked,
+        };
+        lastSyncedJsonRef.current = JSON.stringify(cleanPayload);
+        setActiveSchoolId(schoolId);
+        pushCloudSection('timetableState', cleanPayload, schoolId);
+        onToast?.('Existing SmartEduDesk Timetable backup restored & synced cleanly!');
       } catch {
         onToast?.('Invalid JSON backup file.');
       }

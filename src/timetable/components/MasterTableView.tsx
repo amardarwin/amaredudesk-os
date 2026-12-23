@@ -8,6 +8,7 @@ import {
 } from "../types";
 import { DAYS, PERIODS } from "../constants";
 import { calculateConsecutiveStreak } from "../services/timetableLogic";
+import { exportFullPageSheetsPdf } from "../../utils/pdfPrintEngine";
 import {
   AlertTriangle,
   X,
@@ -84,10 +85,10 @@ const MasterTableView: React.FC<MasterTableViewProps> = ({
     isLevel: boolean;
   } | null>(null);
   const [focusClass, setFocusClass] = useState<string | "ALL">("ALL");
-  const [viewMode, setViewMode] = useState<"weekly" | "daily" | "consolidated">("weekly");
+  const [viewMode, setViewMode] = useState<"weekly" | "daily" | "consolidated" | "class-consolidated">("weekly");
 
   // Auto-set printMode based on viewMode
-  const printMode = viewMode === 'consolidated' ? 'consolidated' : 'normal';
+  const printMode = (viewMode === 'consolidated' || viewMode === 'class-consolidated') ? 'consolidated' : 'normal';
 
   // Day number mapping for consolidated grid
   const DAY_NUM: Record<string, number> = { MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6 };
@@ -401,6 +402,12 @@ const MasterTableView: React.FC<MasterTableViewProps> = ({
             >
               Consolidated Grid
             </button>
+            <button
+              onClick={() => setViewMode("class-consolidated")}
+              className={`px-3 py-1.5 text-[10px] font-black uppercase rounded transition-all ${viewMode === "class-consolidated" ? "bg-white dark:bg-gray-800 shadow text-emerald-600 dark:text-emerald-400" : "text-gray-500 hover:text-gray-700 dark:text-gray-400"}`}
+            >
+              Class Consolidated
+            </button>
           </div>
 
           <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-900 p-1 rounded-lg border border-gray-200 dark:border-gray-700">
@@ -655,6 +662,132 @@ const MasterTableView: React.FC<MasterTableViewProps> = ({
                                 <div className="text-sm font-black text-gray-900 dark:text-white leading-tight print:text-[10px] print:text-black">{g.classId}</div>
                                 <div className="text-[9px] font-bold text-gray-400 dark:text-gray-500 uppercase print:text-[7px] print:text-gray-600">{g.subject}</div>
                                 <div className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 print:text-[8px] print:text-gray-500">{g.days.join(',')}</div>
+                              </div>
+                            ))}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ======================= CLASS CONSOLIDATED GRID (Periods 1-8 x Classes 6th-10th) ======================= */}
+      {viewMode === "class-consolidated" && (() => {
+        const defaultClasses = ["6th", "7th", "8th", "9th", "10th"];
+        const extraClasses = new Set<string>();
+        DAYS.forEach(day => {
+          PERIODS.forEach(p => {
+            Object.values(timetable[day]?.[p] || {}).forEach(entry => {
+              if (entry?.classId && !defaultClasses.includes(entry.classId)) {
+                extraClasses.add(entry.classId);
+              }
+            });
+          });
+        });
+        const allClasses = [...defaultClasses, ...Array.from(extraClasses)];
+
+        type ClassCellGroup = { subject: string; teacherName: string; days: number[] };
+        const buildClassConsolidated = (classId: string, period: number): ClassCellGroup[] => {
+          const groups: Record<string, ClassCellGroup> = {};
+          DAYS.forEach(day => {
+            Object.values(timetable[day]?.[period] || {}).forEach(entry => {
+              if (!entry || entry.classId !== classId) return;
+              const tName = teachers.find(t => t.id === entry.teacherId)?.name || entry.teacherId;
+              const key = `${entry.subject}|${entry.teacherId}`;
+              if (!groups[key]) groups[key] = { subject: entry.subject, teacherName: tName, days: [] };
+              const dNum = DAY_NUM[day] || 0;
+              if (!groups[key].days.includes(dNum)) groups[key].days.push(dNum);
+            });
+          });
+          return Object.values(groups);
+        };
+
+        const handleExportClassConsolidatedPdf = () => {
+          const headers = ["PERIOD", ...allClasses.map(c => `Class ${c}`)];
+          const rows = PERIODS.map(p => {
+            const cells = allClasses.map(cls => {
+              const groups = buildClassConsolidated(cls, p);
+              if (groups.length === 0) return "—";
+              return groups.map(g => `${g.subject}
+${g.teacherName} (${g.days.join(",")})`).join("
+---
+");
+            });
+            return [`P${p}`, ...cells];
+          });
+          exportFullPageSheetsPdf({
+            pages: [{
+              title: "CLASS CONSOLIDATED MASTER TIMETABLE",
+              subtitle: "AmaREduDesk OS  •  1=MON  2=TUE  3=WED  4=THU  5=FRI  6=SAT",
+              badgeText: `${allClasses.length} Classes  •  ${PERIODS.length} Periods`,
+              headers,
+              rows,
+              footerLeft: `Date: ${new Date().toLocaleDateString("en-GB")}`,
+              footerCenter: "Timetable Incharge: ___________________",
+              footerRight: "HM / Principal: ___________________",
+            }],
+            paperSize: "a4",
+            orientation: "landscape",
+            colorMode: "color",
+            filename: `Class_Consolidated_Timetable_${new Date().toISOString().slice(0, 10)}.pdf`,
+          });
+        };
+
+        return (
+          <div className="print-consolidated print:bg-white print:text-black space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 no-print bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 px-4 py-2.5 rounded-xl">
+              <div className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                Class Consolidated Grid (Periods P1–P8 × Classes) • <span className="font-mono text-[11px]">1=MON, 2=TUE, 3=WED, 4=THU, 5=FRI, 6=SAT</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportClassConsolidatedPdf}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm transition"
+              >
+                <FileDown size={14} /> Save 1-Page PDF
+              </button>
+            </div>
+
+            <div className="text-center mb-3 border-b-2 border-black pb-2 hidden print:block">
+              <h1 className="text-lg font-black text-black uppercase tracking-widest">Class Consolidated Master Timetable</h1>
+              <p className="text-[9px] font-bold text-gray-600">1=MON  2=TUE  3=WED  4=THU  5=FRI  6=SAT</p>
+            </div>
+
+            <div className="tt-scroll-wrap overflow-x-auto bg-white dark:bg-gray-900 rounded-lg shadow-2xl border-4 border-black print:shadow-none print:border-2 print:mb-0 transition-colors">
+              <table className="w-full text-xs border-collapse print:text-[9px]">
+                <thead>
+                  <tr className="bg-black dark:bg-gray-800 text-white font-black uppercase text-center border-b-4 border-black print:bg-white print:text-black print:border-b-2">
+                    <th className="p-3 border-r border-black text-center sticky left-0 bg-black dark:bg-gray-800 z-30 w-24 print:p-1 print:bg-white print:text-black print:w-16 print:border-r-2">Period</th>
+                    {allClasses.map(cls => (
+                      <th key={cls} className="p-3 border-r border-black min-w-[130px] print:p-1 print:min-w-0">
+                        Class {cls}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {PERIODS.map(p => (
+                    <tr key={p} className="border-b border-black text-center bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors" style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}>
+                      <td className="p-3 border-r border-black text-center font-black text-base sticky left-0 bg-gray-50 dark:bg-gray-800 text-indigo-700 dark:text-indigo-300 z-20 print:p-1 print:bg-white print:text-black print:text-xs print:border-r-2">
+                        P{p}
+                      </td>
+                      {allClasses.map(cls => {
+                        const groups = buildClassConsolidated(cls, p);
+                        if (groups.length === 0) {
+                          return <td key={cls} className="p-2 border-r border-black text-gray-200 dark:text-gray-700 print:p-0.5 print:text-gray-300">—</td>;
+                        }
+                        return (
+                          <td key={cls} className="p-2 border-r border-black align-middle text-center print:p-0.5">
+                            {groups.map((g, gi) => (
+                              <div key={gi} className={`text-center ${gi > 0 ? 'mt-1.5 pt-1.5 border-t border-gray-200 dark:border-gray-700 print:mt-0.5 print:pt-0.5 print:border-gray-300' : ''}`}>
+                                <div className="text-sm font-black text-gray-900 dark:text-white leading-tight print:text-[10px] print:text-black">{g.subject}</div>
+                                <div className="text-[11px] font-bold text-gray-600 dark:text-gray-300 print:text-[8px] print:text-gray-700">{g.teacherName}</div>
+                                <div className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 print:text-[8px] print:text-gray-500">{g.days.join(',')}</div>
                               </div>
                             ))}
                           </td>

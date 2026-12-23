@@ -78,10 +78,58 @@ const ClassesView: React.FC<ClassesViewProps> = ({ requirements, teachers, timet
     timetable[day] && PERIODS.some(p => timetable[day]?.[p] && Object.keys(timetable[day][p]).length > 0)
   );
 
+  const getPrintSheetHeightMm = () => {
+    const dims: Record<PaperSize, [number, number]> = {
+      a4: [210, 297],
+      a3: [297, 420],
+      legal: [216, 356],
+    };
+    const [shortSide, longSide] = dims[paperSize] || dims.a4;
+    const pageHeight = printLayout === 'landscape' ? shortSide : longSide;
+    return pageHeight - 16; // 6mm top + 6mm bottom margin + 4mm browser safety buffer
+  };
+  const printSheetHeightMm = getPrintSheetHeightMm();
+
   return (
     <div className="space-y-8 animate-in fade-in duration-500 print:space-y-0 print:block transition-colors">
       <style type="text/css" media="print">
-        {`@page { size: ${paperSize} ${printLayout}; margin: 6mm; } * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }`}
+        {`
+          @page { size: ${paperSize} ${printLayout}; margin: 6mm; }
+          * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          .no-print { display: none !important; }
+          .break-after-page { page-break-after: always !important; break-after: page !important; }
+          .cls-print-sheet {
+            height: ${printSheetHeightMm}mm !important;
+            max-height: ${printSheetHeightMm}mm !important;
+            display: flex !important;
+            flex-direction: column !important;
+            box-sizing: border-box !important;
+            overflow: hidden !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+            ${colorMode === 'bw' ? 'filter: grayscale(100%) contrast(1.15) !important;' : ''}
+          }
+          .cls-print-body {
+            flex: 1 1 auto !important;
+            display: flex !important;
+            flex-direction: column !important;
+            min-height: 0 !important;
+          }
+          .cls-print-table-wrap {
+            flex: 1 1 auto !important;
+            display: flex !important;
+            flex-direction: column !important;
+            min-height: 0 !important;
+          }
+          .cls-print-table {
+            height: 100% !important;
+            width: 100% !important;
+            table-layout: fixed !important;
+          }
+          .cls-print-table tbody tr {
+            height: calc(100% / 6) !important;
+          }
+        `}
       </style>
 
       {/* Top Header */}
@@ -141,7 +189,7 @@ const ClassesView: React.FC<ClassesViewProps> = ({ requirements, teachers, timet
           const isLast = idx === displayRequirements.length - 1;
 
           return (
-            <div key={req.classId} className={`${isLast ? '' : 'break-after-page'} bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden group hover:shadow-xl transition-all break-inside-avoid print:border-2 print:border-black print:rounded-none print:shadow-none print:mb-0 print:h-auto print:bg-white`}>
+            <div key={req.classId} className={`cls-print-sheet ${isLast ? '' : 'break-after-page'} bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden group hover:shadow-xl transition-all break-inside-avoid print:border-2 print:border-black print:rounded-none print:shadow-none print:mb-0 print:bg-white`}>
 
               <div className="p-6 bg-gradient-to-r from-indigo-600 to-indigo-700 dark:from-indigo-800 dark:to-indigo-900 text-white flex justify-between items-center print:from-white print:to-white print:text-black print:border-b-2 print:border-black print:p-2.5 transition-colors">
                 <div className="flex items-center gap-4">
@@ -190,7 +238,7 @@ const ClassesView: React.FC<ClassesViewProps> = ({ requirements, teachers, timet
                 </div>
               </div>
 
-              <div className="p-6 space-y-8 print:p-2.5 print:space-y-2">
+              <div className="cls-print-body p-6 space-y-8 print:p-3 print:space-y-2">
                 {isEditing && isInchargeMode && (
                   <div className="no-print bg-indigo-50/50 dark:bg-indigo-900/20 p-6 rounded-2xl border border-indigo-100 dark:border-indigo-800/50 animate-in slide-in-from-top-2">
                     <h4 className="text-xs font-black text-indigo-900 dark:text-indigo-400 uppercase tracking-widest mb-4 flex items-center gap-2">
@@ -208,8 +256,8 @@ const ClassesView: React.FC<ClassesViewProps> = ({ requirements, teachers, timet
                   </div>
                 )}
 
-                <div className="tt-scroll-wrap overflow-x-auto print:overflow-visible">
-                  <table className="w-full border-collapse border-2 border-black dark:border-gray-700 print:border-black text-center text-xs print:table-fixed">
+                <div className="cls-print-table-wrap tt-scroll-wrap overflow-x-auto print:overflow-visible">
+                  <table className="cls-print-table w-full border-collapse border-2 border-black dark:border-gray-700 print:border-black text-center text-xs print:table-fixed">
                     <thead className="bg-gray-100 dark:bg-gray-900 font-black uppercase text-gray-600 dark:text-gray-400 print:bg-gray-100 print:text-black print:text-xs">
                       <tr>
                         <th className="p-2 border-2 border-black dark:border-gray-700 print:border-black w-24 print:w-12 print:p-1">Day</th>
@@ -219,7 +267,7 @@ const ClassesView: React.FC<ClassesViewProps> = ({ requirements, teachers, timet
                     <tbody className="font-bold dark:text-white print:text-black">
                       {DAYS.map(day => (
                         <tr key={day}>
-                          <td className="p-2 border-2 border-black dark:border-gray-700 print:border-black bg-gray-50 dark:bg-gray-900 print:bg-white font-black print:text-xs whitespace-nowrap print:p-1 print:w-12">{day}</td>
+                          <td className="p-2 border-2 border-black dark:border-gray-700 print:border-black bg-gray-50 dark:bg-gray-900 print:bg-white font-black print:text-sm whitespace-nowrap print:p-1.5 print:w-16">{day}</td>
                           {PERIODS.map(p => {
                             // Determine if this cell should show Level overlay data
                             const isLevelPeriod = isEligibleForLevel && selectedLevel && LEVEL_PERIODS.includes(p);
@@ -227,11 +275,11 @@ const ClassesView: React.FC<ClassesViewProps> = ({ requirements, teachers, timet
                             const classEntry = (Object.values(timetable[day]?.[p] || {}) as TimetableEntry[]).find(e => e.classId === displayClassId);
                             const teacher = classEntry ? teachers.find(t => t.id === classEntry.teacherId) : null;
                             return (
-                              <td key={p} className={`p-1 border-2 border-black dark:border-gray-700 print:border-black h-16 print:h-20 min-w-[92px] transition-all print:min-w-0 print:h-auto print:py-1.5 print:px-0.5 print:overflow-hidden ${isLevelPeriod ? 'bg-emerald-50 dark:bg-emerald-900/20 print:bg-emerald-50' : !classEntry ? 'bg-gray-50 dark:bg-gray-800/50 print:bg-gray-50' : 'bg-white dark:bg-gray-800 print:bg-white'}`}>
+                              <td key={p} className={`p-1 border-2 border-black dark:border-gray-700 print:border-black h-16 min-w-[92px] transition-all print:min-w-0 print:p-1 print:overflow-hidden ${isLevelPeriod ? 'bg-emerald-50 dark:bg-emerald-900/20 print:bg-emerald-50' : !classEntry ? 'bg-gray-50 dark:bg-gray-800/50 print:bg-gray-50' : 'bg-white dark:bg-gray-800 print:bg-white'}`}>
                                 {classEntry ? (
                                   <div className="flex flex-col items-center justify-center h-full space-y-1">
-                                    <div className={`font-black print:font-extrabold text-[11px] print:text-xs print:break-words leading-tight uppercase ${isLevelPeriod ? 'text-emerald-600 dark:text-emerald-400 print:text-black' : 'text-indigo-600 dark:text-indigo-400 print:text-black'}`}>{classEntry.subject}</div>
-                                    <div className="text-[10px] text-gray-500 dark:text-gray-400 print:text-gray-800 font-medium print:font-semibold italic whitespace-nowrap print:whitespace-normal print:break-words print:text-[9px] print:leading-tight">{teacher?.name}</div>
+                                    <div className={`font-black print:font-extrabold text-[11px] print:text-[15px] print:break-words leading-tight uppercase ${isLevelPeriod ? 'text-emerald-600 dark:text-emerald-400 print:text-black' : 'text-indigo-600 dark:text-indigo-400 print:text-black'}`}>{classEntry.subject}</div>
+                                    <div className="text-[10px] text-gray-500 dark:text-gray-400 print:text-gray-800 font-medium print:font-semibold italic whitespace-nowrap print:whitespace-normal print:break-words print:text-[11px] print:leading-tight">{teacher?.name}</div>
                                     {isLevelPeriod && <div className="text-[8px] font-black text-emerald-500 dark:text-emerald-400 uppercase tracking-wider print:text-gray-600">{selectedLevel}</div>}
                                   </div>
                                 ) : (
@@ -246,7 +294,7 @@ const ClassesView: React.FC<ClassesViewProps> = ({ requirements, teachers, timet
                   </table>
                 </div>
 
-                <div className="hidden print:flex justify-between items-end pt-5 mt-3">
+                <div className="hidden print:flex justify-between items-end pt-3 mt-1 shrink-0">
                   <div className="text-[10px] font-bold text-black">
                     Date: {new Date().toLocaleDateString("en-GB")}
                   </div>

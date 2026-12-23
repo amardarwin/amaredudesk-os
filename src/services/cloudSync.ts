@@ -96,7 +96,7 @@ export async function pushCloudSection(sectionKey: string, data: any, schoolId?:
     const sid = schoolId || activeSchoolId || 'SCHOOL001';
     const col = getFirestoreCollection(sectionKey);
     const ref = doc(db, 'schools', sid, col, 'main');
-    await setDoc(ref, { payload: data, updatedAt: new Date().toISOString() }, { merge: true });
+    await setDoc(ref, { payload: data, updatedAt: new Date().toISOString() });
     return { synced: true, mode: 'cloud' };
   } catch (err: any) {
     console.warn('Cloud sync deferred (offline or unauthenticated):', err?.message || err);

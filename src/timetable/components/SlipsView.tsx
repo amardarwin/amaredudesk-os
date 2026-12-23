@@ -65,6 +65,18 @@ const SlipsView: React.FC<SlipsViewProps> = ({ teachers, timetable, schoolSettin
     return teacher.designation || null;
   };
 
+  const getPrintSheetHeightMm = () => {
+    const dims: Record<PaperSize, [number, number]> = {
+      a4: [210, 297],
+      a3: [297, 420],
+      legal: [216, 356],
+    };
+    const [shortSide, longSide] = dims[paperSize] || dims.a4;
+    const pageHeight = printLayout === 'landscape' ? shortSide : longSide;
+    return pageHeight - 16; // 6mm top + 6mm bottom margin + 4mm browser safety buffer
+  };
+  const printSheetHeightMm = getPrintSheetHeightMm();
+
   return (
     <div className="space-y-8 print:space-y-0 print:block transition-colors duration-300">
       <style type="text/css" media="print">
@@ -72,7 +84,32 @@ const SlipsView: React.FC<SlipsViewProps> = ({ teachers, timetable, schoolSettin
           @page { size: ${paperSize} ${printLayout}; margin: 6mm; }
           * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
           .no-print { display: none !important; }
-          .break-after-page { page-break-after: always; break-after: page; }
+          .break-after-page { page-break-after: always !important; break-after: page !important; }
+          .slip-print-sheet {
+            height: ${printSheetHeightMm}mm !important;
+            max-height: ${printSheetHeightMm}mm !important;
+            display: flex !important;
+            flex-direction: column !important;
+            box-sizing: border-box !important;
+            overflow: hidden !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+            ${colorMode === 'bw' ? 'filter: grayscale(100%) contrast(1.15) !important;' : ''}
+          }
+          .slip-print-table-wrap {
+            flex: 1 1 auto !important;
+            display: flex !important;
+            flex-direction: column !important;
+            min-height: 0 !important;
+          }
+          .slip-print-table {
+            height: 100% !important;
+            width: 100% !important;
+            table-layout: fixed !important;
+          }
+          .slip-print-table tbody tr {
+            height: calc(100% / 6) !important;
+          }
         `}
       </style>
 
@@ -127,7 +164,7 @@ const SlipsView: React.FC<SlipsViewProps> = ({ teachers, timetable, schoolSettin
           const isLast = idx === displayedTeachers.length - 1;
           return (
             <div key={teacher.id} className={`${isLast ? '' : 'break-after-page'} break-inside-avoid print:block print:pt-0 print:pb-0`}>
-              <div className="bg-white dark:bg-gray-900 p-10 border-4 border-black dark:border-gray-700 print:p-3 print:pt-3 print:px-3 print:border-2 print:border-black print:mb-0 relative overflow-hidden transition-colors">
+              <div className="slip-print-sheet bg-white dark:bg-gray-900 p-10 border-4 border-black dark:border-gray-700 print:p-3 print:border-2 print:border-black print:mb-0 relative overflow-hidden transition-colors">
                 <div className="absolute top-4 right-4 text-[10px] font-black uppercase text-gray-400 dark:text-gray-500 no-print">Teacher ID: {teacher.id}</div>
 
                 <div className="text-center border-b-4 border-black dark:border-gray-700 print:border-black pb-6 mb-8 print:pb-2 print:mb-2">
@@ -155,8 +192,8 @@ const SlipsView: React.FC<SlipsViewProps> = ({ teachers, timetable, schoolSettin
                   </div>
                 </div>
 
-                <div className="overflow-hidden border-2 border-black dark:border-gray-700 print:border-black">
-                  <table className="w-full text-center text-sm border-collapse print:table-fixed">
+                <div className="slip-print-table-wrap overflow-hidden border-2 border-black dark:border-gray-700 print:border-black">
+                  <table className="slip-print-table w-full text-center text-sm border-collapse print:table-fixed">
                     <thead className="bg-black dark:bg-gray-800 text-white font-black text-xs uppercase print:bg-white print:text-black">
                       <tr className="print:border-b-2 print:border-black">
                         <th className="p-3 border border-black dark:border-gray-700 print:border-black print:text-xs print:font-black print:py-1 print:px-1">Day</th>
@@ -172,11 +209,11 @@ const SlipsView: React.FC<SlipsViewProps> = ({ teachers, timetable, schoolSettin
                           {PERIODS.map(p => {
                             const entry = timetable[day]?.[p]?.[teacher.id];
                             return (
-                              <td key={p} className="p-3 border-r-2 border-black dark:border-gray-700 print:border-black last:border-0 h-16 print:h-20 print:py-1.5 print:px-1">
+                              <td key={p} className="p-3 border-r-2 border-black dark:border-gray-700 print:border-black last:border-0 h-16 print:h-auto print:p-1">
                                 {entry ? (
                                   <div>
-                                    <div className="font-black text-gray-900 dark:text-white print:font-black text-lg print:text-base print:text-black print:leading-tight">{entry.classId}</div>
-                                    <div className="text-[10px] print:text-[10px] uppercase font-bold text-gray-500 dark:text-indigo-400 print:font-semibold print:text-gray-800 print:leading-snug">{entry.subject}</div>
+                                    <div className="font-black text-gray-900 dark:text-white print:font-black text-lg print:text-lg print:text-black print:leading-tight">{entry.classId}</div>
+                                    <div className="text-[10px] print:text-xs uppercase font-bold text-gray-500 dark:text-indigo-400 print:font-semibold print:text-gray-800 print:leading-snug">{entry.subject}</div>
                                   </div>
                                 ) : (
                                   <span className="text-gray-300 dark:text-gray-600 font-black print:text-gray-400 print:text-base">-</span>
@@ -190,7 +227,7 @@ const SlipsView: React.FC<SlipsViewProps> = ({ teachers, timetable, schoolSettin
                   </table>
                 </div>
 
-                <div className="mt-16 print:mt-2 flex justify-between items-end">
+                <div className="mt-16 print:mt-2 flex justify-between items-end shrink-0">
                   <div className="space-y-0.5">
                     <div className="text-[10px] font-black uppercase text-gray-400 dark:text-gray-500 print:text-xs">Generation Meta</div>
                     <div className="text-xs font-bold text-gray-900 dark:text-gray-300 print:text-sm">System Date: {new Date().toLocaleDateString('en-GB')}</div>
